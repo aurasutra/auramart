@@ -27,11 +27,12 @@ app.add_middleware(
         "http://127.0.0.1:5173",
         "http://127.0.0.1:3000",
         "http://127.0.0.1:8081",
-        "https://abrcom-done.vercel.app",
-        "https://abrecom-done.vercel.app"
+        "https://auramart.aurasutra.org",
+        "https://auramart.aurasutra.org",
+
     ],
-    # Allow any local dev port (Expo web / Vite) and Vercel preview deployments
-    allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|https://[a-zA-Z0-9-]+\.vercel\.app)$",
+    # Allow local dev ports, Vercel preview deployments, and aurasutra.org subdomains
+    allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|https://[a-zA-Z0-9-]+\.vercel\.app|https://([a-zA-Z0-9-]+\.)?aurasutra\.org)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -23,7 +23,8 @@ def get_most_bought():
         print(f"Error fetching most bought: {e}")
         return []
 
-@router.get("/")
+@router.get("")
+@router.get("/", include_in_schema=False)
 def get_products(category: str = None, min_price: float = None, max_price: float = None, search: str = None):
     try:
         client = get_supabase_client()

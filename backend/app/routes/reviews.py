@@ -4,7 +4,8 @@ from app.models import Review
 
 router = APIRouter(prefix="/api/reviews", tags=["reviews"])
 
-@router.post("/")
+@router.post("")
+@router.post("/", include_in_schema=False)
 def create_review(user_id: str, review: Review):
     try:
         client = get_supabase_admin()

@@ -23,6 +23,7 @@ const CATEGORY_DETAILS: Record<string, { icon: string; subtitle: string }> = {
   'Health Monitoring': { icon: 'heart-pulse', subtitle: 'Monitors, testers & diagnostic devices' },
   'Baby Care': { icon: 'baby-bottle-outline', subtitle: 'Gentle care for your little one' },
   'Healthcare Devices': { icon: 'stethoscope', subtitle: 'Better living & medical equipment' },
+  'Ayurvedic Care': { icon: 'leaf', subtitle: 'Herbal extracts, immunity & holistic wellness' },
 };
 
 export default function CategoriesScreen() {
