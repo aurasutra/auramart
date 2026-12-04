@@ -4,21 +4,34 @@
     "slug": "auramart",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/app-icon.png",
     "scheme": "auramart",
     "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundColor": "#DCFCE7"
+        "backgroundColor": "#FFFFFF"
       },
-      "package": "com.aurasutra.auramart"
+      "package": "com.aurasutra.auramart",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "web": {
       "bundler": "metro",
       "output": "single",
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/app-icon.png"
     },
+
     "plugins": [
       "expo-router",
       "expo-secure-store",
@@ -29,9 +42,10 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#DCFCE7"
+          "backgroundColor": "#FFFFFF"
         }
       ],
+
       [
         "expo-audio",
         {
@@ -43,6 +57,13 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "7df4d1ef-f42a-428a-a316-bfe35d4f3fe8"
+      }
+    },
+    "owner": "biryanidev"
   }
 }

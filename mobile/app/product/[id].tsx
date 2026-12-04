@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  Share,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
@@ -19,7 +20,9 @@ import { reviewsService } from '../../services/reviews.service';
 import { useCartStore } from '../../store/cartStore';
 import { useWishlistStore } from '../../store/wishlistStore';
 import { colors, fonts, fontSize, spacing, radius, shadows } from '../../theme';
+import { useNotification } from '../../context/NotificationContext';
 import { Product, Review } from '../../types';
+
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -43,64 +46,103 @@ export default function ProductDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useUser();
+  const { showToast } = useNotification();
 
   const addToCart = useCartStore((s) => s.addToCart);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
   const isInWishlist = useWishlistStore((s) => s.productIds.includes(Number(id)));
 
-  const [product, setProduct] = useState<Product | null>(null);
+  const pid = Number(id);
+  const initialProduct = !isNaN(pid) ? productsService.getInitialSync(pid) : null;
+
+  const [product, setProduct] = useState<Product | null>(initialProduct || null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialProduct);
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
+  const [imgError, setImgError] = useState(false);
+  const FALLBACK_PRODUCT_IMAGE = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=600&auto=format&fit=crop&q=80';
 
   useEffect(() => {
-    if (!id) return;
-    const pid = Number(id);
-    Promise.all([
+    if (!id || isNaN(pid)) {
+      setLoading(false);
+      return;
+    }
+
+    let isMounted = true;
+    setImgError(false);
+
+    // Instant sync hydration if not already set
+    const syncProd = productsService.getInitialSync(pid);
+    if (syncProd) {
+      setProduct(syncProd);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
+    // Parallel background fetch for fresh data & reviews
+    Promise.allSettled([
       productsService.getById(pid),
       reviewsService.getProductReviews(pid),
-    ])
-      .then(([prod, revs]) => {
-        setProduct(prod);
-        setReviews(revs);
-        // Load related products from same category
-        if (prod?.category) {
+    ]).then(([prodRes, revsRes]) => {
+      if (!isMounted) return;
+
+      if (prodRes.status === 'fulfilled' && prodRes.value && prodRes.value.id) {
+        setProduct(prodRes.value);
+        if (prodRes.value.category) {
           productsService
-            .getAll({ category: prod.category })
-            .then((all) => setRelatedProducts(all.filter((p) => p.id !== pid).slice(0, 6)));
+            .getAll({ category: prodRes.value.category })
+            .then((all) => {
+              if (isMounted) {
+                setRelatedProducts(all.filter((p) => p.id !== pid).slice(0, 6));
+              }
+            })
+            .catch(() => {});
         }
-      })
-      .finally(() => setLoading(false));
-  }, [id]);
+      }
+
+      if (revsRes.status === 'fulfilled' && Array.isArray(revsRes.value)) {
+        setReviews(revsRes.value);
+      }
+
+      setLoading(false);
+    }).catch(() => {
+      if (isMounted) setLoading(false);
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [id, pid]);
 
   const handleAddToCart = useCallback(async () => {
-    if (!user?.id || !product) return;
+    if (!product) return;
     setAdding(true);
     try {
-      await addToCart(user.id, product.id, quantity);
-      Alert.alert('Added to Cart', `${product.title} (x${quantity}) added to your cart.`);
+      await addToCart(user?.id || 'guest', product.id, quantity, product);
+      showToast('Added to Cart', `${product.title} (x${quantity}) added to your cart.`);
     } catch {
-      Alert.alert('Error', 'Could not add to cart. Please try again.');
+      showToast('Error', 'Could not add to cart. Please try again.');
     } finally {
       setAdding(false);
     }
-  }, [user, product, quantity]);
+  }, [user, product, quantity, showToast, addToCart]);
 
   const handleBuyNow = useCallback(async () => {
-    if (!user?.id || !product) return;
+    if (!product) return;
     setAdding(true);
     try {
-      await addToCart(user.id, product.id, quantity);
+      await addToCart(user?.id || 'guest', product.id, quantity, product);
       router.push('/cart');
     } catch {
-      Alert.alert('Error', 'Could not proceed. Please try again.');
+      showToast('Error', 'Could not proceed to cart. Please try again.');
     } finally {
       setAdding(false);
     }
-  }, [user, product, quantity]);
+  }, [user, product, quantity, showToast, addToCart, router]);
 
   const avgRating =
     reviews.length > 0
@@ -118,66 +160,95 @@ export default function ProductDetailScreen() {
 
   if (!product) {
     return (
-      <View style={styles.centered}>
-        <Stack.Screen options={{ title: 'Not Found' }} />
-        <MaterialCommunityIcons name="alert-circle-outline" size={48} color={colors.textTertiary} />
-        <Text style={styles.emptyText}>Product not found</Text>
+      <View style={[styles.centered, { paddingTop: insets.top }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.emptyIconCircle}>
+          <MaterialCommunityIcons name="pill-off" size={48} color={colors.primary} />
+        </View>
+        <Text style={styles.emptyTitle}>Product Not Found</Text>
+        <Text style={styles.emptyText}>
+          The requested medicine or healthcare item could not be loaded.
+        </Text>
+        <TouchableOpacity
+          style={styles.backHomeBtn}
+          onPress={() => router.back()}
+          activeOpacity={0.85}
+        >
+          <MaterialCommunityIcons name="arrow-left" size={18} color="#FFFFFF" />
+          <Text style={styles.backHomeBtnText}>Go Back</Text>
+        </TouchableOpacity>
       </View>
     );
   }
 
+
+  const handleShare = async () => {
+    if (!product) return;
+    try {
+      await Share.share({
+        message: `Check out ${product.title} on AuraMart! Price: ₹${product.price}`,
+      });
+    } catch {}
+  };
+
   return (
     <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          title: '',
-          headerTransparent: true,
-          headerShadowVisible: false,
-          headerLeft: () => (
-            <TouchableOpacity
-              onPress={() => {
-                if (router.canGoBack()) {
-                  router.back();
-                } else {
-                  router.replace('/(tabs)');
-                }
-              }}
-              style={[styles.headerIconButton, { marginLeft: spacing.md }]}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <MaterialCommunityIcons name="arrow-left" size={24} color={colors.textPrimary} />
-            </TouchableOpacity>
-          ),
-          headerRight: () => (
-            <View style={{ flexDirection: 'row', gap: spacing.xs, marginRight: spacing.md }}>
-              <TouchableOpacity style={styles.headerIconButton}>
-                <MaterialCommunityIcons name="share-variant-outline" size={22} color={colors.textPrimary} />
-              </TouchableOpacity>
-              {user && (
-                <TouchableOpacity
-                  onPress={() => toggleWishlist(user.id, product.id)}
-                  style={styles.headerIconButton}
-                >
-                  <MaterialCommunityIcons
-                    name={isInWishlist ? 'heart' : 'heart-outline'}
-                    size={22}
-                    color={isInWishlist ? colors.error : colors.textPrimary}
-                  />
-                </TouchableOpacity>
-              )}
-            </View>
-          ),
-        }}
-      />
+      {/* Top Safe Area Header Bar */}
+      <View style={[styles.headerBar, { paddingTop: Math.max(insets.top, 12) + spacing.xs }]}>
+        <TouchableOpacity
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(tabs)');
+            }
+          }}
+          style={styles.headerIconButton}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityLabel="Back"
+        >
+          <MaterialCommunityIcons name="arrow-left" size={22} color={colors.textPrimary} />
+        </TouchableOpacity>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110, paddingTop: insets.top + 60 }}>
+        <Text style={styles.headerTitle} numberOfLines={1}>
+          {product.category || 'Product Details'}
+        </Text>
+
+        <View style={styles.headerRightActions}>
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={handleShare}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel="Share"
+          >
+            <MaterialCommunityIcons name="share-variant-outline" size={20} color={colors.textPrimary} />
+          </TouchableOpacity>
+          {user && (
+            <TouchableOpacity
+              onPress={() => toggleWishlist(user.id, product.id)}
+              style={styles.headerIconButton}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityLabel="Wishlist"
+            >
+              <MaterialCommunityIcons
+                name={isInWishlist ? 'heart' : 'heart-outline'}
+                size={20}
+                color={isInWishlist ? colors.error : colors.textPrimary}
+              />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110, paddingTop: spacing.md }}>
         {/* White Card Container for Hero Image */}
         <View style={styles.imageCardContainer}>
           <Image
-            source={{ uri: product.image_url }}
+            source={{ uri: imgError || !product.image_url ? FALLBACK_PRODUCT_IMAGE : product.image_url }}
             style={styles.productImage}
             contentFit="contain"
             transition={300}
+            onError={() => setImgError(true)}
           />
         </View>
 
@@ -364,6 +435,29 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
   emptyText: { fontFamily: fonts.body, fontSize: fontSize.md, color: colors.textSecondary, marginTop: spacing.lg },
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  headerTitle: {
+    flex: 1,
+    fontFamily: fonts.headingBold,
+    fontSize: fontSize.md,
+    color: colors.textPrimary,
+    textAlign: 'center',
+    marginHorizontal: spacing.sm,
+  },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
   headerIconButton: {
     width: 38,
     height: 38,
@@ -373,12 +467,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
   },
   imageCardContainer: {
-    width: SCREEN_WIDTH - spacing['2xl'] * 2,
-    height: 240,
+    width: SCREEN_WIDTH - spacing.md * 2,
+    height: 260,
     backgroundColor: colors.surface,
-    borderRadius: 24,
-    marginHorizontal: spacing['2xl'],
-    marginTop: spacing.md,
+    borderRadius: 20,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.md,
@@ -389,11 +483,11 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   infoSection: {
-    padding: spacing['2xl'],
+    padding: spacing.lg,
     backgroundColor: colors.surface,
-    marginTop: spacing.lg,
-    marginHorizontal: spacing['2xl'],
-    borderRadius: 24,
+    marginTop: spacing.md,
+    marginHorizontal: spacing.md,
+    borderRadius: 20,
     ...shadows.sm,
   },
   title: {
@@ -526,12 +620,12 @@ const styles = StyleSheet.create({
     color: colors.surface,
   },
   navTabsContainer: {
-    paddingHorizontal: spacing['2xl'],
-    marginTop: spacing.lg,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
     gap: spacing.sm,
   },
   navTab: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.full,
     backgroundColor: colors.surface,
@@ -552,11 +646,11 @@ const styles = StyleSheet.create({
     color: colors.surface,
   },
   aboutCard: {
-    marginTop: spacing.lg,
-    marginHorizontal: spacing['2xl'],
-    padding: spacing['2xl'],
+    marginTop: spacing.md,
+    marginHorizontal: spacing.md,
+    padding: spacing.lg,
     backgroundColor: colors.surface,
-    borderRadius: 24,
+    borderRadius: 20,
     ...shadows.sm,
   },
   aboutTitle: {
@@ -596,8 +690,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   relatedSection: {
-    paddingHorizontal: spacing['2xl'],
-    marginTop: spacing['2xl'],
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.xl,
   },
   relatedTitle: {
     fontFamily: fonts.heading,
@@ -631,4 +725,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingBottom: spacing.sm,
   },
+  emptyIconCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+  },
+  emptyTitle: {
+    fontFamily: fonts.headingBold,
+    fontSize: fontSize.lg,
+    color: colors.textPrimary,
+    marginBottom: spacing.xs,
+  },
+  backHomeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    marginTop: spacing.md,
+  },
+  backHomeBtnText: {
+    fontFamily: fonts.headingBold,
+    fontSize: fontSize.sm,
+    color: colors.surface,
+  },
 });
+

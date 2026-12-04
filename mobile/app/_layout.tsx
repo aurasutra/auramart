@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
-import { View, ActivityIndicator, StyleSheet, BackHandler } from 'react-native';
+import { View, StyleSheet, BackHandler, Platform, StatusBar as RNStatusBar } from 'react-native';
 import { Slot, useRouter, useSegments } from 'expo-router';
 import { ClerkProvider, ClerkLoaded, useAuth, useUser } from '@clerk/expo';
 import { tokenCache } from '@clerk/expo/token-cache';
@@ -21,6 +21,7 @@ import { useUserStore } from '../store/userStore';
 import { useCartStore } from '../store/cartStore';
 import { useWishlistStore } from '../store/wishlistStore';
 import VoiceSearchDialog from '../components/VoiceSearchDialog';
+import { NotificationProvider } from '../context/NotificationContext';
 import { colors } from '../theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -50,8 +51,15 @@ function AuthGate() {
   const syncProfile = useUserStore((s) => s.syncProfile);
   const fetchAddress = useUserStore((s) => s.fetchAddress);
   const fetchCart = useCartStore((s) => s.fetchCart);
+  const initCart = useCartStore((s) => s.initCart);
+  const initUser = useUserStore((s) => s.initUser);
   const fetchWishlist = useWishlistStore((s) => s.fetchWishlist);
   const lastSyncedId = useRef<string | null>(null);
+
+  useEffect(() => {
+    initCart();
+    initUser();
+  }, [initCart, initUser]);
 
   // Auth routing guard
   useEffect(() => {
@@ -123,35 +131,50 @@ export default function RootLayout() {
   });
 
   const onLayoutRootView = useCallback(async () => {
-    if (fontsLoaded) {
+    try {
       await SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded]);
+    } catch {}
+  }, []);
 
-  if (!fontsLoaded) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      RNStatusBar.setBarStyle('dark-content');
+      RNStatusBar.setBackgroundColor(colors.surface);
+      RNStatusBar.setTranslucent(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Safety fallback: ensure splash screen hides even if Clerk or fonts take time
+    const timer = setTimeout(() => {
+      SplashScreen.hideAsync().catch(() => {});
+    }, 800);
+    if (fontsLoaded) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+    return () => clearTimeout(timer);
+  }, [fontsLoaded]);
 
   return (
     <SafeAreaProvider>
-      <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-        <ClerkLoaded>
-          <QueryClientProvider client={queryClient}>
-            <View style={styles.container} onLayout={onLayoutRootView}>
-              <StatusBar style="dark" />
-              <AuthGate />
-              <VoiceSearchDialog />
-            </View>
-          </QueryClientProvider>
-        </ClerkLoaded>
-      </ClerkProvider>
+      <View style={styles.container} onLayout={onLayoutRootView}>
+        <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+          <ClerkLoaded>
+            <QueryClientProvider client={queryClient}>
+              <NotificationProvider>
+                <RNStatusBar backgroundColor={colors.surface} barStyle="dark-content" translucent={true} />
+                <StatusBar style="dark" />
+                <AuthGate />
+                <VoiceSearchDialog />
+              </NotificationProvider>
+            </QueryClientProvider>
+          </ClerkLoaded>
+        </ClerkProvider>
+      </View>
     </SafeAreaProvider>
   );
 }
+
 
 const styles = StyleSheet.create({
   container: {
