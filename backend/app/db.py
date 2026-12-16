@@ -13,12 +13,24 @@ _supabase_client: Optional[Client] = None
 _supabase_admin_client: Optional[Client] = None
 
 
+def _resolve_supabase_creds() -> tuple[Optional[str], Optional[str]]:
+    url = os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL")
+    key = (
+        os.getenv("SUPABASE_SERVICE_KEY")
+        or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+        or os.getenv("SUPABASE_ADMIN_KEY")
+        or os.getenv("SUPABASE_KEY")
+        or os.getenv("SUPABASE_ANON_KEY")
+        or os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+        or os.getenv("VITE_SUPABASE_KEY")
+    )
+    return url, key
+
+
 def get_supabase_client() -> Client:
     global _supabase_client
     if _supabase_client is None:
-        url = os.getenv("SUPABASE_URL")
-        # Try all common naming variations for the service/admin key
-        key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_ADMIN_KEY") or os.getenv("SUPABASE_KEY")
+        url, key = _resolve_supabase_creds()
         if not url or not key:
             print(f"CRITICAL ERROR: Supabase config missing. URL: {bool(url)}, Key: {bool(key)}")
         _supabase_client = create_client(url, key)
@@ -27,8 +39,7 @@ def get_supabase_client() -> Client:
 def get_supabase_admin() -> Client:
     global _supabase_admin_client
     if _supabase_admin_client is None:
-        url = os.getenv("SUPABASE_URL")
-        key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_ADMIN_KEY") or os.getenv("SUPABASE_KEY")
+        url, key = _resolve_supabase_creds()
         if not url or not key:
             print(f"CRITICAL ERROR: Supabase admin config missing. URL: {bool(url)}, Key: {bool(key)}")
         _supabase_admin_client = create_client(url, key)
