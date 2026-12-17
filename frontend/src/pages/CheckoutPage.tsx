@@ -53,7 +53,7 @@ export default function CheckoutPage() {
       } else {
         navigate(`/orders`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Order failed:", err);
     } finally {
       setLoading(false);

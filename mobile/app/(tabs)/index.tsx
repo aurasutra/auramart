@@ -241,6 +241,8 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<'all' | 'best_seller' | 'sale'>('all');
 
+  const userId = user?.id;
+
   const loadData = useCallback(async () => {
     try {
       const [cats, prods] = await Promise.all([
@@ -259,25 +261,47 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    Promise.all([
+      productsService.getCategories(),
+      productsService.getAll(),
+    ])
+      .then(([cats, prods]) => {
+        if (!active) return;
+        setCategories(cats);
+        setProducts(prods);
+        setSaleProducts(prods.filter((p) => p.is_sale));
+      })
+      .catch((err) => {
+        if (__DEV__) console.log('Home load error:', err);
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const profile = useUserStore((s) => s.profile);
   const fetchProfile = useUserStore((s) => s.fetchProfile);
 
   useEffect(() => {
-    if (user?.id) {
-      fetchProfile(user.id);
+    if (userId) {
+      fetchProfile(userId);
     }
-  }, [user?.id, fetchProfile]);
+  }, [userId, fetchProfile]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     loadData();
-    if (user?.id) {
-      fetchProfile(user.id);
+    if (userId) {
+      fetchProfile(userId);
     }
-  }, [loadData, user?.id, fetchProfile]);
+  }, [loadData, userId, fetchProfile]);
   const avatarUrl = profile?.avatar_url || user?.imageUrl;
   const firstName = profile?.name ? profile.name.split(' ')[0] : (user?.firstName || '');
   const greeting = firstName ? `Hi, ${firstName}` : 'Good health starts here';

@@ -8,10 +8,12 @@ import { ShoppingCart, Package, Zap } from "lucide-react";
 
 
 
+export type AdminTab = "dashboard" | "products" | "orders" | "users";
+
 interface NavbarProps {
   adminMode?: boolean;
-  activeTab?: string;
-  onTabChange?: (tab: any) => void;
+  activeTab?: AdminTab;
+  onTabChange?: (tab: AdminTab) => void;
 }
 
 export const Navbar = ({ adminMode, activeTab, onTabChange }: NavbarProps) => {

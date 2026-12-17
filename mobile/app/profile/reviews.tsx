@@ -37,10 +37,12 @@ export default function UserReviewsScreen() {
   const [editText, setEditText] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const userId = user?.id;
+
   const fetchReviews = useCallback(async () => {
-    if (!user?.id) return;
+    if (!userId) return;
     try {
-      const data = await reviewsService.getUserReviews(user.id);
+      const data = await reviewsService.getUserReviews(userId);
       setReviews(data);
     } catch (err) {
       console.error('Failed to fetch user reviews:', err);
@@ -48,11 +50,29 @@ export default function UserReviewsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    fetchReviews();
-  }, [fetchReviews]);
+    if (!userId) return;
+    let active = true;
+    reviewsService
+      .getUserReviews(userId)
+      .then((data) => {
+        if (active) setReviews(data);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch user reviews:', err);
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -257,7 +277,7 @@ export default function UserReviewsScreen() {
           </View>
           <Text style={styles.emptyTitle}>No Reviews Yet</Text>
           <Text style={styles.emptySubtitle}>
-            You haven't written any product reviews yet. Share your feedback on healthcare products you've purchased!
+            You haven&apos;t written any product reviews yet. Share your feedback on healthcare products you&apos;ve purchased!
           </Text>
           <TouchableOpacity
             style={styles.browseBtn}

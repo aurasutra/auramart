@@ -125,21 +125,39 @@ export default function OrdersScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<'all' | 'processing' | 'shipped' | 'delivered' | 'cancelled'>('all');
 
+  const userId = user?.id;
+
   const loadOrders = useCallback(async () => {
-    if (!user?.id) return;
+    if (!userId) return;
     try {
-      const data = await ordersService.getUserOrders(user.id);
+      const data = await ordersService.getUserOrders(userId);
       setOrders(data);
     } catch {
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    loadOrders();
-  }, [loadOrders]);
+    if (!userId) return;
+    let active = true;
+    ordersService
+      .getUserOrders(userId)
+      .then((data) => {
+        if (active) setOrders(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const filteredOrders = orders.filter((o) => {
     if (filter === 'processing') return o.status === 'processing' || o.status === 'confirmed' || o.status === 'pending_payment';

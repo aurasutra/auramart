@@ -15,6 +15,7 @@ export default function HomePage() {
 
   const { products, loading } = useProducts(category, minPrice, maxPrice, search);
   const wishlistItems = useWishlistStore((state) => state.items);
+  const cartItemCount = useCartStore((s) => s.items.length);
   const addToCart = useCartStore((state) => state.addItem);
   const toggleWishlist = useWishlistStore((state) => state.toggle);
 
@@ -40,9 +41,9 @@ export default function HomePage() {
                 <Link to="/profile" className="text-blue-600">Profile</Link>
                 <Link to="/cart" className="text-blue-600 relative">
                   Cart
-                  {useCartStore((s) => s.items.length) > 0 && (
+                  {cartItemCount > 0 && (
                     <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                      {useCartStore((s) => s.items.length)}
+                      {cartItemCount}
                     </span>
                   )}
                 </Link>

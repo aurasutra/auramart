@@ -400,7 +400,12 @@ export const PHARMACY_PRODUCTS: Product[] = [
   }
 ];
 
+const PRODUCT_FIELDS = 'id,title,description,price,category,image_url,is_sale,sold,stock,created_at';
 const productCache = new Map<number, Product>();
+const listCache = new Map<string, { data: Product[]; expiresAt: number }>();
+let categoriesCache: { data: Category[]; expiresAt: number } | null = null;
+const LIST_CACHE_TTL_MS = 30000;
+const CATEGORIES_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export const productsService = {
   getInitialSync(id: number): Product | undefined {
@@ -413,36 +418,48 @@ export const productsService = {
     min_price?: number;
     max_price?: number;
     search?: string;
+    limit?: number;
+    offset?: number;
   }): Promise<Product[]> {
-    // 1. Direct Supabase (Ultra-fast direct cloud response ~200ms)
+    const cacheKey = JSON.stringify(params || {});
+    const cachedList = listCache.get(cacheKey);
+    if (cachedList && Date.now() < cachedList.expiresAt) {
+      return cachedList.data;
+    }
+
+    const safeLimit = Math.max(1, Math.min(Number(params?.limit || 100), 200));
+    const safeOffset = Math.max(0, Number(params?.offset || 0));
+
+    // 1. Direct Supabase with server-side filters and explicit projection (skip if no key configured)
     try {
       const queryParams: Record<string, any> = {
-        select: '*',
+        select: PRODUCT_FIELDS,
         order: 'id.asc',
+        limit: safeLimit,
+        offset: safeOffset,
       };
       if (params?.category) {
         queryParams.category = 'eq.' + params.category;
       }
-      if (params?.min_price !== undefined) {
+      if (params?.min_price !== undefined && params?.max_price !== undefined) {
+        queryParams.and = `(price.gte.${params.min_price},price.lte.${params.max_price})`;
+      } else if (params?.min_price !== undefined) {
         queryParams.price = 'gte.' + params.min_price;
-      }
-      if (params?.max_price !== undefined) {
+      } else if (params?.max_price !== undefined) {
         queryParams.price = 'lte.' + params.max_price;
+      }
+      if (params?.search && params.search.trim()) {
+        const term = params.search.trim().replace(/[(),]/g, ' ');
+        queryParams.or = `(title.ilike.*${term}*,category.ilike.*${term}*)`;
       }
 
       const { data } = await supabaseApi.get('/products', { params: queryParams });
-      if (Array.isArray(data) && data.length > 0) {
-        let list = data;
-        if (params?.search) {
-          const q = params.search.toLowerCase();
-          list = list.filter((p: Product) =>
-            p.title.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
-          );
-        }
-        for (const item of list) {
+      if (Array.isArray(data)) {
+        for (const item of data) {
           productCache.set(item.id, item);
         }
-        return list;
+        listCache.set(cacheKey, { data, expiresAt: Date.now() + LIST_CACHE_TTL_MS });
+        return data;
       }
     } catch (err: any) {
       if (__DEV__) console.log('[productsService] Supabase getAll notice:', err.message);
@@ -450,7 +467,10 @@ export const productsService = {
 
     // 2. Try Backend API with fast 3s timeout
     try {
-      const { data } = await api.get('/api/products/', { params, timeout: 3000 });
+      const { data } = await api.get('/api/products/', {
+        params: { ...params, limit: safeLimit, offset: safeOffset },
+        timeout: 3000,
+      });
       if (Array.isArray(data) && data.length > 0) {
         const isGeneric = data.some((p: Product) =>
           ['Electronics', 'Clothing', 'Home', 'Books', 'Yoga Mat Premium', 'Organic Face Moisturizer'].includes(p.category) ||
@@ -460,6 +480,7 @@ export const productsService = {
           for (const item of data) {
             productCache.set(item.id, item);
           }
+          listCache.set(cacheKey, { data, expiresAt: Date.now() + LIST_CACHE_TTL_MS });
           return data;
         }
       }
@@ -491,11 +512,12 @@ export const productsService = {
   async getById(id: number): Promise<Product> {
     const numId = Number(id);
     const cached = productCache.get(numId);
+    if (cached) return cached;
 
     // 1. Direct Supabase Query (ultra-fast direct cloud response ~200ms)
     try {
       const { data } = await supabaseApi.get('/products', {
-        params: { id: 'eq.' + numId },
+        params: { id: 'eq.' + numId, select: PRODUCT_FIELDS, limit: 1 },
       });
       if (Array.isArray(data) && data.length > 0) {
         productCache.set(numId, data[0]);
@@ -505,10 +527,7 @@ export const productsService = {
       if (__DEV__) console.log('[productsService] Supabase getById notice:', err.message);
     }
 
-    // 2. Return cached or local fallback immediately
-    if (cached) return cached;
-
-    // 3. Try Backend API with fast 3s timeout
+    // 2. Try Backend API with fast 3s timeout
     try {
       const { data } = await api.get('/api/products/' + numId, { timeout: 3000 });
       if (data && data.title && !['Organic Face Moisturizer', 'Yoga Mat Premium'].includes(data.title)) {
@@ -528,6 +547,10 @@ export const productsService = {
   },
 
   async getCategories(): Promise<Category[]> {
+    if (categoriesCache && Date.now() < categoriesCache.expiresAt) {
+      return categoriesCache.data;
+    }
+
     // 1. Try Backend API
     try {
       const { data } = await api.get('/api/products/categories');
@@ -536,6 +559,7 @@ export const productsService = {
           ['Electronics', 'Clothing', 'Home', 'Books'].includes(c.name)
         );
         if (!isGeneric) {
+          categoriesCache = { data, expiresAt: Date.now() + CATEGORIES_CACHE_TTL_MS };
           return data;
         }
       }
@@ -546,9 +570,10 @@ export const productsService = {
     // 2. Direct Supabase Fallback
     try {
       const { data } = await supabaseApi.get('/categories', {
-        params: { select: '*', order: 'id.asc' },
+        params: { select: 'id,name', order: 'id.asc' },
       });
       if (Array.isArray(data) && data.length > 0) {
+        categoriesCache = { data, expiresAt: Date.now() + CATEGORIES_CACHE_TTL_MS };
         return data;
       }
     } catch (err: any) {

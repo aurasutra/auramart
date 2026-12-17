@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUser } from "@clerk/clerk-react";
-import api from "../lib/api";
+import api, { getApiErrorMessage } from "../lib/api";
 import { useUserStore } from "../store/userStore";
 import { Navbar } from "../components/Navbar";
 import { CustomDropdown } from "../components/CustomDropdown";
@@ -34,9 +34,43 @@ interface Product {
   id: number; title: string; description: string; price: number;
   category: string; image_url: string; is_sale: boolean; sold: boolean; stock: number;
 }
+interface CategoryItem {
+  id?: number;
+  name: string;
+}
+interface AdminUserAddress {
+  street?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
+}
+interface AdminUser {
+  id: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  role?: string;
+  avatar_url?: string;
+  created_at: string;
+  addresses?: AdminUserAddress | null;
+}
 interface Order {
   id: number; user_id: string; total_price: number; payment_method: string;
   status: string; created_at: string; users?: { name: string; email: string; phone: string };
+}
+interface OrderDetailItem {
+  id: number;
+  quantity: number;
+  price: number;
+  products?: {
+    title?: string;
+    image_url?: string;
+  };
+}
+interface OrderDetail {
+  order: Order;
+  items: OrderDetailItem[];
+  address?: AdminUserAddress | null;
 }
 interface Stats {
   total_orders: number; total_revenue: number; pending_orders: number;
@@ -54,16 +88,16 @@ export const Admin = () => {
   const navigate = useNavigate();
   const [tab, setTab] = useState<"dashboard" | "products" | "orders" | "users">("dashboard");
   const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [orderFilter, setOrderFilter] = useState("all");
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const [newProduct, setNewProduct] = useState<typeof emptyProduct>({ ...emptyProduct });
   const [showAddForm, setShowAddForm] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [orderDetail, setOrderDetail] = useState<any>(null);
+  const [orderDetail, setOrderDetail] = useState<OrderDetail | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const imageRef = useRef<HTMLInputElement>(null);
 
@@ -92,13 +126,31 @@ export const Admin = () => {
     }
   };
 
-  // Real-time polling for Dashboard (Stats & Recent activity)
-  useEffect(() => { 
-    if (isAdmin) {
-      fetchAll();
-      const interval = setInterval(fetchAll, 30000); // 30s polling
-      return () => clearInterval(interval);
-    }
+  // Initial fetch on admin mount (re-fetched explicitly after mutations instead of 30s polling)
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    Promise.all([
+      api.get("/api/products").catch(() => ({ data: [] })),
+      api.get("/api/admin/orders").catch(() => ({ data: [] })),
+      api.get("/api/admin/stats").catch(() => ({ data: {} })),
+      api.get("/api/admin/users").catch(() => ({ data: [] })),
+      api.get("/api/products/categories").catch(() => ({ data: [] })),
+    ])
+      .then(([p, o, s, u, c]) => {
+        if (!active) return;
+        setProducts(p.data || []);
+        setOrders(o.data || []);
+        setStats(s.data && s.data.total_orders !== undefined ? s.data : { total_orders: 0, total_revenue: 0, pending_orders: 0, total_products: 0, total_users: 0 });
+        setUsers(u.data || []);
+        setCategories(c.data || []);
+      })
+      .catch((e: unknown) => {
+        console.error("Fetch all failed", e);
+      });
+    return () => {
+      active = false;
+    };
   }, [isAdmin]);
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -123,9 +175,9 @@ export const Admin = () => {
     try {
       await api.delete(`/api/admin/products/${id}`);
       setProducts(p => p.filter(x => x.id !== id));
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Delete error:", err);
-      const msg = err.response?.data?.detail || "Failed to delete product. It might be linked to existing orders.";
+      const msg = getApiErrorMessage(err, "Failed to delete product. It might be linked to existing orders.");
       alert(msg);
     }
   };
@@ -134,7 +186,7 @@ export const Admin = () => {
     await api.put(`/api/admin/orders/${orderId}/status?status=${status}`);
     fetchAll(); // Refresh everything to sync stats
     if (orderDetail?.order?.id === orderId) {
-      setOrderDetail((d: any) => ({ ...d, order: { ...d.order, status } }));
+      setOrderDetail((d) => (d ? { ...d, order: { ...d.order, status } } : d));
     }
   };
 
@@ -402,7 +454,7 @@ export const Admin = () => {
                           <label className="label" style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 800 }}>
                             <Box size={16} /> Stock
                           </label>
-                          <input className="input" type="number" required min="0" value={(newProduct as any).stock ?? 10} onChange={e => setNewProduct(p => ({ ...p, stock: Number(e.target.value) }))} style={{ borderRadius: 14 }} />
+                          <input className="input" type="number" required min="0" value={newProduct.stock ?? 10} onChange={e => setNewProduct(p => ({ ...p, stock: Number(e.target.value) }))} style={{ borderRadius: 14 }} />
                         </div>
                       </div>
 
@@ -618,7 +670,7 @@ export const Admin = () => {
                     <table className="table">
                       <thead><tr style={{ background: "#f8fafc" }}><th style={{ padding: "20px" }}>Item Name</th><th style={{ width: 80, textAlign: "center" }}>Qty</th><th style={{ width: 140, textAlign: "right" }}>Unit Price</th><th style={{ width: 140, textAlign: "right", paddingRight: "24px" }}>Subtotal</th></tr></thead>
                       <tbody>
-                        {orderDetail.items.map((item: any) => (
+                        {orderDetail.items.map((item) => (
                           <tr key={item.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
                             <td style={{ padding: "20px" }}>
                               <div style={{ display: "flex", alignItems: "center", gap: 16 }}>

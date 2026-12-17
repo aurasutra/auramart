@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
-import api from "../lib/api";
+import api, { getApiErrorMessage } from "../lib/api";
 
 import type { Product } from "../types/product";
+
+interface CategoryDto {
+  name: string;
+}
 
 export const useProducts = (category?: string, minPrice?: number, maxPrice?: number, search?: string) => {
   const [products, setProducts] = useState<Product[]>([]);
@@ -21,9 +25,9 @@ export const useProducts = (category?: string, minPrice?: number, maxPrice?: num
         const data = Array.isArray(response.data) ? response.data : response.data.data || [];
         setProducts(data);
         setError(null);
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error("Products fetch error:", err);
-        setError(err.message);
+        setError(getApiErrorMessage(err, "Failed to load products"));
         setProducts([]);
       } finally {
         setLoading(false);
@@ -31,8 +35,7 @@ export const useProducts = (category?: string, minPrice?: number, maxPrice?: num
     };
 
     fetchProducts();
-    const interval = setInterval(fetchProducts, 30000); // Real-time sync every 30s
-    return () => clearInterval(interval);
+    return;
   }, [category, minPrice, maxPrice, search]);
 
   return { products, loading, error };
@@ -49,16 +52,15 @@ export const useProduct = (id: number) => {
         const response = await api.get(`/api/products/${id}`);
         setProduct(response.data);
         setError(null);
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err: unknown) {
+        setError(getApiErrorMessage(err, "Failed to load product"));
       } finally {
         setLoading(false);
       }
     };
 
     fetchProduct();
-    const interval = setInterval(fetchProduct, 10000); // Sync every 10s for details
-    return () => clearInterval(interval);
+    return;
   }, [id]);
 
   return { product, loading, error };
@@ -71,8 +73,8 @@ export const useCategories = () => {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const response = await api.get("/api/products/categories");
-        setCategories(response.data.map((c: any) => c.name));
+        const response = await api.get<CategoryDto[]>("/api/products/categories");
+        setCategories(response.data.map((c) => c.name));
       } finally {
         setLoading(false);
       }

@@ -24,35 +24,28 @@ export default function CheckoutAddressScreen() {
   const { user } = useUser();
   const { address, profile, loading: addressLoading, fetchAddress, saveAddress } = useUserStore();
 
-  const [street, setStreet] = useState('');
-  const [city, setCity] = useState('');
-  const [state, setState] = useState('');
-  const [zipCode, setZipCode] = useState('');
-  const [phone, setPhone] = useState('');
+  const [draft, setDraft] = useState<{
+    street?: string;
+    city?: string;
+    state?: string;
+    zipCode?: string;
+    phone?: string;
+  }>({});
+  const street = draft.street ?? address?.street ?? '';
+  const city = draft.city ?? address?.city ?? '';
+  const state = draft.state ?? address?.state ?? '';
+  const zipCode = draft.zipCode ?? address?.zip_code ?? '';
+  const phone = draft.phone ?? address?.phone ?? profile?.phone ?? user?.primaryPhoneNumber?.phoneNumber ?? '';
+  const setStreet = (value: string) => setDraft((prev) => ({ ...prev, street: value }));
+  const setCity = (value: string) => setDraft((prev) => ({ ...prev, city: value }));
+  const setState = (value: string) => setDraft((prev) => ({ ...prev, state: value }));
+  const setZipCode = (value: string) => setDraft((prev) => ({ ...prev, zipCode: value }));
+  const setPhone = (value: string) => setDraft((prev) => ({ ...prev, phone: value }));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     fetchAddress(user?.id || 'guest');
   }, [user?.id, fetchAddress]);
-
-  useEffect(() => {
-    if (address) {
-      setStreet(address.street || '');
-      setCity(address.city || '');
-      setState(address.state || '');
-      setZipCode(address.zip_code || '');
-      setPhone(
-        address.phone ||
-        profile?.phone ||
-        user?.primaryPhoneNumber?.phoneNumber ||
-        ''
-      );
-    } else {
-      const fallbackPhone =
-        profile?.phone || user?.primaryPhoneNumber?.phoneNumber || '';
-      if (fallbackPhone) setPhone(fallbackPhone);
-    }
-  }, [address, profile, user]);
 
   const handleNext = async () => {
     const activeUserId = user?.id || 'guest';

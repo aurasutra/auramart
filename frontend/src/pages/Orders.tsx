@@ -1,9 +1,8 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useUser } from "@clerk/clerk-react";
 import { useNavigate } from "react-router-dom";
 import { useUserStore } from "../store/userStore";
-import { supabase } from "../lib/supabase";
-import { api } from "../lib/api";
+import { api, getApiErrorMessage } from "../lib/api";
 import { Navbar } from "../components/Navbar";
 import { 
   CreditCard, 
@@ -48,14 +47,33 @@ const STATUS_LABELS: Record<string, string> = {
   refunded:        "Refunded",
 };
 
+interface OrderItem {
+  id?: number;
+  product_id?: number;
+  quantity: number;
+  price?: number;
+  products?: {
+    title?: string;
+    image_url?: string;
+  };
+}
+
+interface OrderAddress {
+  street?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
+  phone?: string;
+}
+
 interface Order {
   id: number;
   total_price: number;
   status: string;
   payment_method: string;
   created_at: string;
-  order_items?: any[];
-  address?: any;
+  order_items?: OrderItem[];
+  address?: OrderAddress;
 }
 
 /* ── Status Timeline ────────────────────────────────────────── */
@@ -169,8 +187,7 @@ export const Orders = () => {
     const uid = user?.id;
     if (!uid) return;
     try {
-      const email = user.primaryEmailAddress?.emailAddress;
-      const res = await api.get(`/api/orders/user/${uid}${email ? `?email=${email}` : ""}`);
+      const res = await api.get(`/api/orders/user/${uid}`);
       setOrders(res.data || []);
     } catch (e) {
       console.error("Fetch failed", e);
@@ -181,39 +198,48 @@ export const Orders = () => {
 
   // Initial load
   useEffect(() => {
-    if (isLoaded && !isSignedIn) { navigate("/login"); return; }
-    if (isLoaded && user) {
-        fetchOrders();
+    if (isLoaded && !isSignedIn) {
+      navigate("/login");
+      return;
     }
-  }, [user, isLoaded, isSignedIn, navigate, fetchOrders]); // Removed profile dependency
+    const uid = user?.id;
+    if (!isLoaded || !uid) return;
+    let active = true;
+    api
+      .get<Order[]>(`/api/orders/user/${uid}`)
+      .then((res) => {
+        if (active) setOrders(res.data || []);
+      })
+      .catch((e: unknown) => {
+        console.error("Fetch failed", e);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, isLoaded, isSignedIn, navigate]);
 
-  // Real-time updates via Supabase Subscriptions
+  // Authenticated visibility/focus sync (no anonymous Supabase Realtime on private orders)
+  const lastFocusRefreshRef = useRef(0);
   useEffect(() => {
     const uid = user?.id;
     if (!uid) return;
-    
-    const channel = supabase
-      .channel(`orders_user_${uid}`)
-      .on('postgres_changes', { 
-        event: 'UPDATE', 
-        schema: 'public', 
-        table: 'orders',
-        filter: `user_id=eq.${uid}` 
-      }, () => {
-        fetchOrders();
-      })
-      .subscribe();
-      
+    const onVisibleOrFocus = () => {
+      if (document.visibilityState && document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 15000) return;
+      lastFocusRefreshRef.current = now;
+      void fetchOrders();
+    };
+    window.addEventListener("focus", onVisibleOrFocus);
+    document.addEventListener("visibilitychange", onVisibleOrFocus);
     return () => {
-      supabase.removeChannel(channel);
+      window.removeEventListener("focus", onVisibleOrFocus);
+      document.removeEventListener("visibilitychange", onVisibleOrFocus);
     };
   }, [user?.id, fetchOrders]);
-
-  // Fallback polling (faster: 5s)
-  useEffect(() => {
-    const id = setInterval(() => { if (user) fetchOrders(); }, 5000);
-    return () => clearInterval(id);
-  }, [user, fetchOrders]);
 
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("newest");
@@ -231,8 +257,8 @@ export const Orders = () => {
     try {
       await api.put(`/api/orders/${orderId}/cancel`);
       fetchOrders();
-    } catch (e: any) {
-      alert(e.response?.data?.detail || "Failed to cancel order");
+    } catch (e: unknown) {
+      alert(getApiErrorMessage(e, "Failed to cancel order"));
     }
   };
 
@@ -338,15 +364,14 @@ export const Orders = () => {
                   if (!user) return;
                   setLoading(true);
                   try {
-                    const email = user.primaryEmailAddress?.emailAddress;
-                    const res = await api.post("/api/orders/repair", { user_id: user.id, email });
+                    const res = await api.post("/api/orders/repair", { user_id: user.id });
                     if (res.data.count > 0) {
                       alert(`Found and linked ${res.data.count} orders!`);
                       fetchOrders();
                     } else {
                       alert("No orphaned orders found.");
                     }
-                  } catch (e) {
+                  } catch {
                     alert("Repair failed.");
                   } finally {
                     setLoading(false);
@@ -431,7 +456,7 @@ export const Orders = () => {
                     paddingBottom: 12,
                     scrollbarWidth: "none" 
                   }}>
-                    {order.order_items?.map((item: any, idx: number) => (
+                    {order.order_items?.map((item: OrderItem, idx: number) => (
                       <div 
                         key={idx} 
                         style={{ 
@@ -474,7 +499,7 @@ export const Orders = () => {
                         </div>
                         <div style={{ overflow: "hidden" }}>
                           <div style={{ fontWeight: 700, color: "#1e293b", fontSize: "0.85rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.products?.title}</div>
-                          <div style={{ color: "#6366f1", fontWeight: 800, fontSize: "0.9rem", marginTop: 2 }}>₹{item.price.toLocaleString()}</div>
+                          <div style={{ color: "#6366f1", fontWeight: 800, fontSize: "0.9rem", marginTop: 2 }}>₹{(item.price ?? 0).toLocaleString()}</div>
                         </div>
                       </div>
                     ))}

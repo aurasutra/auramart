@@ -1,5 +1,5 @@
 import { useState } from "react";
-import api from "../lib/api";
+import api, { getApiErrorMessage } from "../lib/api";
 
 export const useAuthService = () => {
   const [loading, setLoading] = useState(false);
@@ -11,9 +11,8 @@ export const useAuthService = () => {
     try {
       const response = await api.post("/auth/send-otp", { phone });
       return response.data;
-    } catch (err: any) {
-      const msg = err.response?.data?.detail || "Failed to send OTP";
-      setError(msg);
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, "Failed to send OTP"));
       throw err;
     } finally {
       setLoading(false);
@@ -27,9 +26,8 @@ export const useAuthService = () => {
       const response = await api.post("/auth/verify-otp", { phone, otp });
       localStorage.setItem("auth_token", response.data.token);
       return response.data;
-    } catch (err: any) {
-      const msg = err.response?.data?.detail || "Failed to verify OTP";
-      setError(msg);
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, "Failed to verify OTP"));
       throw err;
     } finally {
       setLoading(false);

@@ -136,7 +136,7 @@ export default function ProfileScreen() {
           icon="star-outline"
           label="Reviews"
           subtitle="Your product reviews"
-          onPress={() => router.push('/profile/reviews')}
+          onPress={() => router.push('/profile/reviews' as any)}
         />
         <View style={styles.menuDivider} />
 
@@ -144,7 +144,7 @@ export default function ProfileScreen() {
           icon="credit-card-outline"
           label="Payment History"
           subtitle="View transactions"
-          onPress={() => router.push('/profile/payments')}
+          onPress={() => router.push('/profile/payments' as any)}
         />
         <View style={styles.menuDivider} />
 

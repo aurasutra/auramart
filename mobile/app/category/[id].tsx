@@ -154,8 +154,26 @@ export default function CategoryProductsScreen() {
   }, [categoryName]);
 
   useEffect(() => {
-    fetchCategoryProducts();
-  }, [fetchCategoryProducts]);
+    if (!id) return;
+    let active = true;
+    productsService
+      .getAll({ category: categoryName })
+      .then((data) => {
+        if (active) setProducts(data);
+      })
+      .catch(() => {
+        if (active) setProducts([]);
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, categoryName]);
 
   const onRefresh = () => {
     setRefreshing(true);

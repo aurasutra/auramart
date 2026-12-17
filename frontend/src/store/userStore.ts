@@ -2,6 +2,22 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import api from "../lib/api";
 
+export interface UserAddress {
+  street?: string;
+  city?: string;
+  state?: string;
+  zip_code?: string;
+  phone?: string;
+}
+
+export interface SyncProfilePayload {
+  id: string;
+  email?: string | null;
+  name?: string | null;
+  avatar_url?: string | null;
+  phone?: string | null;
+}
+
 interface UserProfile {
   id: string;
   name: string;
@@ -9,7 +25,7 @@ interface UserProfile {
   phone: string;
   role: string;
   avatar_url?: string;
-  address?: any;
+  address?: UserAddress;
 }
 
 interface UserStore {
@@ -18,8 +34,8 @@ interface UserStore {
   setProfile: (profile: UserProfile | null) => void;
   fetchProfile: (userId: string) => Promise<void>;
   updateProfile: (userId: string, updates: Partial<UserProfile>) => Promise<void>;
-  updateAddress: (userId: string, address: any) => Promise<void>;
-  syncProfile: (data: any) => Promise<void>;
+  updateAddress: (userId: string, address: UserAddress) => Promise<void>;
+  syncProfile: (data: SyncProfilePayload) => Promise<void>;
   fetchAddress: (userId: string) => Promise<void>;
 }
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuthStore } from "../store/authStore";
+import { getApiErrorMessage } from "../lib/api";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -16,12 +17,13 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
+      if (!supabase) throw new Error("Supabase auth is not configured");
       await supabase.auth.signInWithOtp({
         phone,
       });
       setStep("otp");
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, "Failed to send OTP"));
     } finally {
       setLoading(false);
     }
@@ -31,6 +33,7 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
+      if (!supabase) throw new Error("Supabase auth is not configured");
       const { data, error } = await supabase.auth.verifyOtp({
         phone,
         token: otp,
@@ -50,8 +53,8 @@ export default function LoginPage() {
         });
         navigate("/");
       }
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, "OTP verification failed"));
     } finally {
       setLoading(false);
     }

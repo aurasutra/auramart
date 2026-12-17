@@ -15,8 +15,12 @@ export default function ProfileModal({ onClose }: ProfileModalProps) {
   const navigate = useNavigate();
   const { profile, updateProfile, updateAddress, fetchProfile } = useUserStore();
 
-  const [name, setName] = useState(profile?.name || user?.fullName || user?.firstName || "");
-  const [phone, setPhone] = useState(profile?.phone || "");
+  const [draftName, setDraftName] = useState<string | null>(null);
+  const [draftPhone, setDraftPhone] = useState<string | null>(null);
+  const name = draftName ?? (profile?.name || user?.fullName || user?.firstName || "");
+  const phone = draftPhone ?? (profile?.phone || "");
+  const setName = setDraftName;
+  const setPhone = setDraftPhone;
   const [paymentMethod, setPaymentMethod] = useState<string>(user?.unsafeMetadata?.paymentMethod as string || "COD");
   const [address, setAddress] = useState({ street: "", city: "", state: "", zip_code: "" });
   const [saving, setSaving] = useState(false);
@@ -29,13 +33,6 @@ export default function ProfileModal({ onClose }: ProfileModalProps) {
       fetchProfile(user.id);
     }
   }, [user?.id, fetchProfile]);
-
-  useEffect(() => {
-    if (profile) {
-      setName(profile.name);
-      setPhone(profile.phone || "");
-    }
-  }, [profile]);
 
   useEffect(() => {
     if (!user) return;

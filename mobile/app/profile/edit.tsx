@@ -33,27 +33,25 @@ export default function EditProfileScreen() {
   const initialFirstName = user?.firstName || (fullName ? fullName.split(' ')[0] : '');
   const initialLastName = user?.lastName || (fullName ? fullName.split(' ').slice(1).join(' ') : '');
 
-  const [firstName, setFirstName] = useState(initialFirstName);
-  const [lastName, setLastName] = useState(initialLastName);
-  const [phone, setPhone] = useState(profile?.phone || user?.primaryPhoneNumber?.phoneNumber || '');
-  const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || user?.imageUrl || '');
+  const [draftFirstName, setDraftFirstName] = useState<string | null>(null);
+  const [draftLastName, setDraftLastName] = useState<string | null>(null);
+  const [draftPhone, setDraftPhone] = useState<string | null>(null);
+  const [draftAvatarUrl, setDraftAvatarUrl] = useState<string | null>(null);
+
+  const profileParts = profile?.name ? profile.name.split(' ') : [];
+  const firstName = draftFirstName ?? (initialFirstName || profileParts[0] || '');
+  const lastName = draftLastName ?? (initialLastName || profileParts.slice(1).join(' ') || '');
+  const phone = draftPhone ?? (profile?.phone || user?.primaryPhoneNumber?.phoneNumber || '');
+  const avatarUrl = draftAvatarUrl ?? (profile?.avatar_url || user?.imageUrl || '');
+  const setFirstName = setDraftFirstName;
+  const setLastName = setDraftLastName;
+  const setPhone = setDraftPhone;
+  const setAvatarUrl = setDraftAvatarUrl;
+
   const [saving, setSaving] = useState(false);
   const [avatarSaving, setAvatarSaving] = useState(false);
 
   const email = user?.primaryEmailAddress?.emailAddress || profile?.email || '';
-
-  useEffect(() => {
-    if (profile?.avatar_url) {
-      setAvatarUrl(profile.avatar_url);
-    }
-    if (profile?.phone && !phone) {
-      setPhone(profile.phone);
-    }
-    if (profile?.name && (!firstName && !lastName)) {
-      setFirstName(profile.name.split(' ')[0] || '');
-      setLastName(profile.name.split(' ').slice(1).join(' ') || '');
-    }
-  }, [profile]);
 
   const handlePickAvatar = async () => {
     if (!user) return;
@@ -287,7 +285,7 @@ export default function EditProfileScreen() {
               <MaterialCommunityIcons name="lock-outline" size={16} color={colors.textTertiary} />
             </View>
             <Text style={styles.readonlyHint}>
-              Email is managed by your login account and can't be changed here.
+              Email is managed by your login account and can&apos;t be changed here.
             </Text>
           </View>
         </View>

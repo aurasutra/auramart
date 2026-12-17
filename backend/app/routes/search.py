@@ -1,3 +1,4 @@
+import time
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -9,6 +10,9 @@ from app.services import voice
 router = APIRouter(prefix="/api/search", tags=["search"])
 
 MAX_AUDIO_BYTES = 15 * 1024 * 1024  # 15 MB
+SEARCH_CATALOG_COLUMNS = "id,title,description,price,category,image_url,is_sale,sold,stock"
+_PRODUCT_CACHE = {"data": None, "expires_at": 0.0}
+_PRODUCT_CACHE_TTL_SEC = 60.0
 
 
 class TextQuery(BaseModel):
@@ -17,9 +21,22 @@ class TextQuery(BaseModel):
 
 
 def _fetch_products():
+    now = time.monotonic()
+    if _PRODUCT_CACHE["data"] is not None and now < _PRODUCT_CACHE["expires_at"]:
+        return _PRODUCT_CACHE["data"]
+
     client = get_supabase_client()
-    data = client.table("products").select("*").execute()
-    return data.data or []
+    data = (
+        client.table("products")
+        .select(SEARCH_CATALOG_COLUMNS)
+        .order("id", desc=False)
+        .limit(300)
+        .execute()
+    )
+    rows = data.data or []
+    _PRODUCT_CACHE["data"] = rows
+    _PRODUCT_CACHE["expires_at"] = now + _PRODUCT_CACHE_TTL_SEC
+    return rows
 
 
 def _run_intent_search(transcript: str, products, limit: int):

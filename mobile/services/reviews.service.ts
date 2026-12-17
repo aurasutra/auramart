@@ -27,24 +27,10 @@ export const reviewsService = {
   },
 
   async getUserReviews(userId: string): Promise<Review[]> {
-    // 1. Direct Supabase Query
     try {
-      const { data } = await supabaseApi.get('/reviews', {
-        params: {
-          user_id: 'eq.' + userId,
-          order: 'created_at.desc',
-        },
-      });
-      if (Array.isArray(data)) return data;
-    } catch {
-      // Fallback
-    }
-
-    // 2. Try Backend API with fast 2s timeout
-    try {
-      const { data } = await api.get(`/api/reviews/user/${userId}`, { timeout: 2000 });
+      const { data } = await api.get(`/api/reviews/user/${userId}`);
       return Array.isArray(data) ? data : [];
-    } catch (e) {
+    } catch {
       return [];
     }
   },

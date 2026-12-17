@@ -103,6 +103,8 @@ export interface CreateOrderPayload {
   payment_method: string;
   status?: string;
   razorpay_payment_id?: string;
+  razorpay_order_id?: string;
+  razorpay_signature?: string;
   address?: Omit<Address, 'id' | 'user_id' | 'created_at' | 'updated_at'>;
   items: Array<{
     product_id: number;

@@ -16,6 +16,7 @@ import { ordersService } from '../services/orders.service';
 interface RazorpayCheckoutModalProps {
   visible: boolean;
   amount: number; // in INR rupees
+  items: Array<{ product_id: number; quantity: number; price?: number }>;
   orderId?: string | number;
   userName?: string;
   userEmail?: string;
@@ -26,11 +27,17 @@ interface RazorpayCheckoutModalProps {
 }
 
 const RAZORPAY_KEY =
-  process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_T1oxnYBnlYBotP';
+  process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID || '';
 
-export default function RazorpayCheckoutModal({
+export default function RazorpayCheckoutModal(props: RazorpayCheckoutModalProps) {
+  if (!props.visible) return null;
+  return <RazorpayCheckoutModalInner {...props} />;
+}
+
+function RazorpayCheckoutModalInner({
   visible,
   amount,
+  items,
   orderId,
   userName = 'Customer',
   userEmail = 'customer@example.com',
@@ -39,16 +46,16 @@ export default function RazorpayCheckoutModal({
   onCancel,
   onFailure,
 }: RazorpayCheckoutModalProps) {
-  const [loadingOrder, setLoadingOrder] = useState(false);
+  const [loadingOrder, setLoadingOrder] = useState(true);
   const [paymentHtml, setPaymentHtml] = useState<string | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
 
-  const buildRazorpayHtml = (order: any) => {
+  const buildRazorpayHtml = (order: any, keyOverride?: string) => {
     const cleanPhone = (userPhone || '').replace(/\D/g, '').slice(-10) || '9999999999';
     const options = {
       description: orderId ? `Order #${orderId}` : 'AuraMart Healthcare Order',
       currency: 'INR',
-      key: RAZORPAY_KEY,
+      key: keyOverride || RAZORPAY_KEY,
       amount: order.amount,
       name: 'AuraMart',
       order_id: order.id,
@@ -72,50 +79,41 @@ export default function RazorpayCheckoutModal({
   };
 
   useEffect(() => {
-    if (!visible) {
-      setPaymentHtml(null);
-      setInitError(null);
-      setLoadingOrder(false);
-      return;
-    }
-
     let isMounted = true;
-    const initPayment = async () => {
-      try {
-        setLoadingOrder(true);
-        setInitError(null);
-        // Create native Razorpay order identical to patient_matters
-        const order = await ordersService.createRazorpayOrder(amount, {
-          receipt: `rcpt_${Date.now()}`,
-          notes: {
-            app: 'AuraMart',
-            customer_name: userName,
-            customer_email: userEmail,
-          },
-        });
-
+    const htmlBuilder = buildRazorpayHtml;
+    ordersService
+      .createRazorpayOrder(amount, {
+        items,
+        receipt: `rcpt_${Date.now()}`,
+        notes: {
+          app: 'AuraMart',
+          customer_name: userName,
+          customer_email: userEmail,
+        },
+      })
+      .then((orderRes) => {
         if (isMounted) {
-          const html = buildRazorpayHtml(order);
+          const order = orderRes?.order || orderRes;
+          const html = htmlBuilder(order, orderRes?.key_id);
           setPaymentHtml(html);
         }
-      } catch (err: any) {
+      })
+      .catch((err: any) => {
         if (isMounted) {
           console.error('Failed to initiate Razorpay order:', err);
-          setInitError(err?.message || 'Could not initiate Razorpay checkout');
+          setInitError(err?.response?.data?.detail || err?.message || 'Could not initiate Razorpay checkout');
         }
-      } finally {
+      })
+      .finally(() => {
         if (isMounted) {
           setLoadingOrder(false);
         }
-      }
-    };
-
-    initPayment();
+      });
 
     return () => {
       isMounted = false;
     };
-  }, [visible, amount, userName, userEmail, userPhone]);
+  }, [amount, items, userName, userEmail]);
 
   const handleWebViewMessage = (event: any) => {
     try {

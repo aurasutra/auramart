@@ -1,7 +1,8 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { View, StyleSheet, BackHandler, Platform, StatusBar as RNStatusBar } from 'react-native';
 import { Slot, useRouter, useSegments } from 'expo-router';
 import { ClerkProvider, ClerkLoaded, useAuth, useUser } from '@clerk/expo';
+import { registerTokenGetter } from '../services/api';
 import { tokenCache } from '@clerk/expo/token-cache';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
@@ -44,7 +45,7 @@ const queryClient = new QueryClient({
 // Clerk token cache is provided by @clerk/expo/token-cache (SecureStore-backed)
 
 function AuthGate() {
-  const { isSignedIn, isLoaded } = useAuth();
+  const { isSignedIn, isLoaded, getToken } = useAuth();
   const { user } = useUser();
   const segments = useSegments();
   const router = useRouter();
@@ -55,6 +56,11 @@ function AuthGate() {
   const initUser = useUserStore((s) => s.initUser);
   const fetchWishlist = useWishlistStore((s) => s.fetchWishlist);
   const lastSyncedId = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    registerTokenGetter(() => getToken());
+    return () => registerTokenGetter(null);
+  }, [getToken]);
 
   useEffect(() => {
     initCart();

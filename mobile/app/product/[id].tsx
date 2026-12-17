@@ -62,26 +62,18 @@ export default function ProductDetailScreen() {
   const [quantity, setQuantity] = useState(1);
   const [adding, setAdding] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
-  const [imgError, setImgError] = useState(false);
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+  const imgError = Boolean(product?.image_url && failedImageUrl === product.image_url);
+  const setImgError = (errored: boolean) =>
+    setFailedImageUrl(errored ? product?.image_url ?? null : null);
   const FALLBACK_PRODUCT_IMAGE = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=600&auto=format&fit=crop&q=80';
 
   useEffect(() => {
     if (!id || isNaN(pid)) {
-      setLoading(false);
       return;
     }
 
     let isMounted = true;
-    setImgError(false);
-
-    // Instant sync hydration if not already set
-    const syncProd = productsService.getInitialSync(pid);
-    if (syncProd) {
-      setProduct(syncProd);
-      setLoading(false);
-    } else {
-      setLoading(true);
-    }
 
     // Parallel background fetch for fresh data & reviews
     Promise.allSettled([

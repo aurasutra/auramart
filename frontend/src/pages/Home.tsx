@@ -38,7 +38,7 @@ export const Home = () => {
   );
 
   const products = useMemo(() => {
-    let sorted = [...rawProducts];
+    const sorted = [...rawProducts];
     if (sortBy === "price_asc") sorted.sort((a, b) => a.price - b.price);
     if (sortBy === "price_desc") sorted.sort((a, b) => b.price - a.price);
     if (sortBy === "name") sorted.sort((a, b) => a.title.localeCompare(b.title));

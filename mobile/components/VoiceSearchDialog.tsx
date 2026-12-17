@@ -461,7 +461,7 @@ export default function VoiceSearchDialog() {
                   <MaterialCommunityIcons name="account-voice" size={16} color={colors.primary} />
                   <Text style={styles.transcriptLabel}>You said:</Text>
                 </View>
-                <Text style={styles.transcriptText}>"{result.transcript}"</Text>
+                <Text style={styles.transcriptText}>&ldquo;{result.transcript}&rdquo;</Text>
 
                 {result.reply ? (
                   <View style={styles.replyBox}>
@@ -631,7 +631,7 @@ export default function VoiceSearchDialog() {
                 <View style={styles.emptyContainer}>
                   <MaterialCommunityIcons name="magnify-close" size={36} color={colors.textTertiary} />
                   <Text style={styles.emptyText}>
-                    No products specifically matched this issue. Tap "Show All" to see all remedies.
+                    No products specifically matched this issue. Tap &ldquo;Show All&rdquo; to see all remedies.
                   </Text>
                   <TouchableOpacity
                     style={styles.showAllBtn}

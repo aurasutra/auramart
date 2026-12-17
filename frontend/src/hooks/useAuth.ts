@@ -8,6 +8,10 @@ export const useAuth = () => {
 
   useEffect(() => {
     const checkSession = async () => {
+      if (!supabase) {
+        setLoading(false);
+        return;
+      }
       try {
         const { data } = await supabase.auth.getSession();
         if (data.session) {
@@ -30,6 +34,7 @@ export const useAuth = () => {
 
     checkSession();
 
+    if (!supabase) return;
     const { data: authListener } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         if (session) {

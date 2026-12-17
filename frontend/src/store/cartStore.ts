@@ -11,6 +11,17 @@ interface CartItem {
   image_url: string;
 }
 
+interface ApiCartItem {
+  id: number;
+  product_id: number;
+  quantity: number;
+  products: {
+    title: string;
+    price: number;
+    image_url: string;
+  };
+}
+
 interface CartStore {
   items: CartItem[];
   fetchCart: (userId: string) => Promise<void>;
@@ -28,9 +39,9 @@ export const useCartStore = create<CartStore>()(
       items: [],
       fetchCart: async (userId) => {
         try {
-          const res = await api.get(`/api/cart/${userId}`);
+          const res = await api.get<ApiCartItem[]>(`/api/cart/${userId}`);
           // Map DB structure to store structure
-          const formatted = res.data.map((item: any) => ({
+          const formatted = res.data.map((item) => ({
             id: item.id,
             product_id: item.product_id,
             quantity: item.quantity,

@@ -43,9 +43,15 @@ export default function CheckoutPaymentScreen() {
   const submitOrder = async (extraFields: {
     payment_method: string;
     razorpay_payment_id?: string;
+    razorpay_order_id?: string;
+    razorpay_signature?: string;
     status?: string;
   }) => {
-    const activeUserId = user?.id || 'guest';
+    const activeUserId = user?.id;
+    if (!activeUserId) {
+      Alert.alert('Sign In Required', 'Please sign in before placing an order.');
+      return;
+    }
     if (!address) return;
 
     setLoading(true);
@@ -59,6 +65,8 @@ export default function CheckoutPaymentScreen() {
         payment_method: extraFields.payment_method,
         status: extraFields.status,
         razorpay_payment_id: extraFields.razorpay_payment_id,
+        razorpay_order_id: extraFields.razorpay_order_id,
+        razorpay_signature: extraFields.razorpay_signature,
         address: {
           street: address.street,
           city: address.city,
@@ -210,14 +218,21 @@ export default function CheckoutPaymentScreen() {
       <RazorpayCheckoutModal
         visible={showRazorpayModal}
         amount={total}
+        items={cartItems.map((ci) => ({
+          product_id: ci.product_id,
+          quantity: Number(ci.quantity || 1),
+          price: Number(ci.products?.price ?? (ci as any).price ?? 0),
+        }))}
         userName={user?.fullName || user?.firstName || 'Customer'}
         userEmail={user?.primaryEmailAddress?.emailAddress || ''}
         userPhone={address?.phone || user?.primaryPhoneNumber?.phoneNumber || ''}
-        onSuccess={async (paymentId) => {
+        onSuccess={async (paymentId, razorpayOrderId, signature) => {
           setShowRazorpayModal(false);
           await submitOrder({
             payment_method: 'Razorpay',
             razorpay_payment_id: paymentId,
+            razorpay_order_id: razorpayOrderId,
+            razorpay_signature: signature,
             status: 'confirmed',
           });
         }}

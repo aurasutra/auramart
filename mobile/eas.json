@@ -14,7 +14,7 @@
       },
       "env": {
         "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_c3dlZXQtbWlubm93LTY4MTkuY2xlcmsuYWNjb3VudHMuZGV2JA",
-        "EXPO_PUBLIC_API_URL": "https://abrecom-backend.vercel.app",
+        "EXPO_PUBLIC_API_URL": "https://auramart-be.aurasutra.org",
         "EXPO_PUBLIC_RAZORPAY_KEY_ID": "rzp_test_T1oxnYBnlYBotP"
       }
     },
@@ -24,7 +24,7 @@
       },
       "env": {
         "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "pk_test_c3dlZXQtbWlubm93LTY4MTkuY2xlcmsuYWNjb3VudHMuZGV2JA",
-        "EXPO_PUBLIC_API_URL": "https://abrecom-backend.vercel.app",
+        "EXPO_PUBLIC_API_URL": "https://auramart-be.aurasutra.org",
         "EXPO_PUBLIC_RAZORPAY_KEY_ID": "rzp_test_T1oxnYBnlYBotP"
       }
     }

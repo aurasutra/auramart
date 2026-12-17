@@ -25,10 +25,12 @@ export default function PaymentHistoryScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const userId = user?.id;
+
   const fetchPayments = useCallback(async () => {
-    if (!user?.id) return;
+    if (!userId) return;
     try {
-      const data = await ordersService.getUserPayments(user.id);
+      const data = await ordersService.getUserPayments(userId);
       setTransactions(data);
     } catch (err) {
       console.error('Failed to fetch payment transactions:', err);
@@ -36,11 +38,29 @@ export default function PaymentHistoryScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    fetchPayments();
-  }, [fetchPayments]);
+    if (!userId) return;
+    let active = true;
+    ordersService
+      .getUserPayments(userId)
+      .then((data) => {
+        if (active) setTransactions(data);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch payment transactions:', err);
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const onRefresh = () => {
     setRefreshing(true);

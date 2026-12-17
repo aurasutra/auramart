@@ -50,3 +50,9 @@ build/
 logs/
 *.log
 
+# Local database backups & dumps
+backups/
+*.dump
+*.sql.bak
+*.bak
+

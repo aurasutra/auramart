@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuthStore } from "../store/authStore";
 import { useNavigate } from "react-router-dom";
-import api from "../lib/api";
+import api, { getApiErrorMessage } from "../lib/api";
 
 interface Order {
   id: number;
@@ -11,9 +11,20 @@ interface Order {
   payment_method: string;
 }
 
+interface OrderDetailItem {
+  id: number;
+  product_id: number;
+  quantity: number;
+  price: number;
+  products?: {
+    title?: string;
+    image_url?: string;
+  };
+}
+
 interface OrderDetail {
   order: Order;
-  items: any[];
+  items: OrderDetailItem[];
 }
 
 export default function OrdersPage() {
@@ -48,8 +59,8 @@ export default function OrdersPage() {
       await api.put(`/api/orders/${orderId}/cancel`);
       setOrders(orders.map(o => o.id === orderId ? { ...o, status: "cancelled" } : o));
       alert("Order cancelled successfully");
-    } catch (err: any) {
-      alert(err.response?.data?.error || "Failed to cancel order");
+    } catch (err: unknown) {
+      alert(getApiErrorMessage(err, "Failed to cancel order"));
     }
   };
 

@@ -41,7 +41,7 @@ export default function ProfilePage() {
   };
 
   const logout = async () => {
-    await supabase.auth.signOut();
+    if (supabase) await supabase.auth.signOut();
     setUser(null);
     navigate("/");
   };

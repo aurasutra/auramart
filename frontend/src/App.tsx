@@ -1,20 +1,21 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
-import { useEffect, useRef } from "react";
-import { ClerkProvider, useUser } from "@clerk/clerk-react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from "react";
+import { ClerkProvider, useAuth, useUser } from "@clerk/clerk-react";
+import { registerTokenGetter } from "./lib/api";
 import { Home } from "./pages/Home";
-import ProductDetail from "./pages/ProductDetail";
 import { Login } from "./pages/Login";
-import { Cart } from "./pages/Cart";
-import { Checkout } from "./pages/Checkout";
-import { Orders } from "./pages/Orders";
-import { Admin } from "./pages/Admin";
-import { OrderSuccess } from "./pages/OrderSuccess";
-import { Wishlist } from "./pages/Wishlist";
 import { useUserStore } from "./store/userStore";
 import { useCartStore } from "./store/cartStore";
 import { useWishlistStore } from "./store/wishlistStore";
-import { supabase } from "./lib/supabase";
 import { Loader2 } from "lucide-react";
+
+const ProductDetail = lazy(() => import("./pages/ProductDetail"));
+const Cart = lazy(() => import("./pages/Cart").then((m) => ({ default: m.Cart })));
+const Checkout = lazy(() => import("./pages/Checkout").then((m) => ({ default: m.Checkout })));
+const Orders = lazy(() => import("./pages/Orders").then((m) => ({ default: m.Orders })));
+const Admin = lazy(() => import("./pages/Admin").then((m) => ({ default: m.Admin })));
+const OrderSuccess = lazy(() => import("./pages/OrderSuccess").then((m) => ({ default: m.OrderSuccess })));
+const Wishlist = lazy(() => import("./pages/Wishlist").then((m) => ({ default: m.Wishlist })));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isSignedIn, isLoaded } = useUser();
@@ -43,43 +44,18 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 
 
 function AppRoutes() {
+  const { getToken } = useAuth();
   const { user, isSignedIn, isLoaded } = useUser();
   const syncProfile = useUserStore((state) => state.syncProfile);
-  const fetchProfile = useUserStore((state) => state.fetchProfile);
   const fetchAddress = useUserStore((state) => state.fetchAddress);
   const fetchCart = useCartStore((state) => state.fetchCart);
   const fetchWishlist = useWishlistStore((state) => state.fetchWishlist);
   const lastSyncedId = useRef<string | null>(null);
 
-  // Global Real-time Subscription for Profile & Address
-  useEffect(() => {
-    if (!user?.id) return;
-    
-    const uid = user.id;
-    const channel = supabase
-      .channel(`global_user_sync_${uid}`)
-      .on('postgres_changes', { 
-        event: '*', 
-        schema: 'public', 
-        table: 'users',
-        filter: `id=eq.${uid}` 
-      }, () => {
-        fetchProfile(uid);
-      })
-      .on('postgres_changes', { 
-        event: '*', 
-        schema: 'public', 
-        table: 'addresses',
-        filter: `user_id=eq.${uid}` 
-      }, () => {
-        fetchAddress(uid);
-      })
-      .subscribe();
-      
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user?.id, fetchProfile, fetchAddress]);
+  useLayoutEffect(() => {
+    registerTokenGetter(() => getToken());
+    return () => registerTokenGetter(null);
+  }, [getToken]);
 
   useEffect(() => {
     if (isLoaded && isSignedIn && user && lastSyncedId.current !== user.id) {
@@ -105,7 +81,8 @@ function AppRoutes() {
     <div className="app-shell">
       <div className="night-light-filter" />
       <div className="shell-glow" />
-      <Routes>
+      <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin w-8 h-8 text-emerald-600" /></div>}>
+        <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/product/:id" element={<ProductDetail />} />
         <Route path="/login" element={<Login />} />
@@ -158,6 +135,7 @@ function AppRoutes() {
           }
         />
       </Routes>
+      </Suspense>
     </div>
   );
 }

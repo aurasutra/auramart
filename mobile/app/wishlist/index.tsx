@@ -57,23 +57,54 @@ export default function WishlistScreen() {
     }
   }, [productIds]);
 
-  useEffect(() => {
-    if (user?.id) {
-      fetchWishlist(user.id);
-    }
-  }, [user?.id, fetchWishlist]);
+  const userId = user?.id;
 
   useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
+    if (userId) {
+      fetchWishlist(userId);
+    }
+  }, [userId, fetchWishlist]);
+
+  useEffect(() => {
+    let active = true;
+    if (productIds.length === 0) {
+      Promise.resolve().then(() => {
+        if (!active) return;
+        setProducts([]);
+        setLoading(false);
+        setRefreshing(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+    productsService
+      .getAll()
+      .then((all) => {
+        if (!active) return;
+        setProducts(all.filter((p) => productIds.includes(p.id)));
+      })
+      .catch(() => {
+        if (active) setProducts([]);
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [productIds]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    if (user?.id) {
-      fetchWishlist(user.id);
+    if (userId) {
+      fetchWishlist(userId);
     }
     loadProducts();
-  }, [user?.id, fetchWishlist, loadProducts]);
+  }, [userId, fetchWishlist, loadProducts]);
 
   const handleMoveToCart = async (product: Product) => {
     try {

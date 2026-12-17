@@ -7,9 +7,28 @@ import api from "../lib/api";
 import { Navbar } from "../components/Navbar";
 import { Check, Truck, DollarSign, CreditCard } from "lucide-react";
 
+interface RazorpayResponse {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  handler: (response: RazorpayResponse) => void;
+  prefill: { name: string; email: string; contact: string };
+  theme: { color: string };
+  modal: { ondismiss: () => void };
+}
+
 declare global {
   interface Window {
-    Razorpay: any;
+    Razorpay: new (options: RazorpayOptions) => { open: () => void };
   }
 }
 
@@ -31,29 +50,31 @@ export const Checkout = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [missingIds, setMissingIds] = useState<number[]>([]);
-  const [address, setAddress] = useState({
-    street: "",
-    city: "",
-    state: "",
-    zip_code: "",
-    phone: "",
-  });
+  const [addressDraft, setAddressDraft] = useState<{
+    street: string;
+    city: string;
+    state: string;
+    zip_code: string;
+    phone: string;
+  } | null>(null);
 
-  // Sync state with global store for real-time autofill
-  useEffect(() => {
-    if (profile?.address) {
-      const addr = profile.address;
-      setAddress({
-        street: addr.street || "",
-        city: addr.city || "",
-        state: addr.state || "",
-        zip_code: addr.zip_code || "",
-        phone: addr.phone || profile.phone || "",
-      });
-    } else if (profile?.phone) {
-      setAddress(prev => ({ ...prev, phone: profile.phone }));
-    }
-  }, [profile]);
+  const address = addressDraft ?? {
+    street: profile?.address?.street || "",
+    city: profile?.address?.city || "",
+    state: profile?.address?.state || "",
+    zip_code: profile?.address?.zip_code || "",
+    phone: profile?.address?.phone || profile?.phone || "",
+  };
+
+  const setAddress = (next: {
+    street: string;
+    city: string;
+    state: string;
+    zip_code: string;
+    phone: string;
+  }) => {
+    setAddressDraft(next);
+  };
 
   // Initial fetch if store is empty
   useEffect(() => {
@@ -70,19 +91,36 @@ export const Checkout = () => {
     setStep(2);
   };
 
-  const handleRazorpayPayment = (orderId: number) => {
-    return new Promise<any>((resolve, reject) => {
-      if (!RAZORPAY_KEY) {
-        reject(new Error("VITE_RAZORPAY_KEY_ID is missing from environment. Please restart your dev server."));
-        return;
-      }
-      const options = {
-        key: RAZORPAY_KEY,
-        amount: Math.round(total * 100),
-        currency: "INR",
+  const handleRazorpayPayment = async (
+    orderItems: Array<{ product_id: number; quantity: number; price: number }>
+  ) => {
+    if (!window.Razorpay) {
+      throw new Error("Razorpay SDK not loaded. Please check your internet connection.");
+    }
+
+    const createRes = await api.post("/api/orders/razorpay/create-order", {
+      items: orderItems,
+      notes: { source: "auramart-web" },
+    });
+    const rzpOrder = createRes.data?.order;
+    const keyId = createRes.data?.key_id || RAZORPAY_KEY;
+
+    if (!keyId) {
+      throw new Error("VITE_RAZORPAY_KEY_ID is missing from environment. Please restart your dev server.");
+    }
+    if (!rzpOrder?.id) {
+      throw new Error("Failed to initialize Razorpay order on server.");
+    }
+
+    return new Promise<RazorpayResponse>((resolve, reject) => {
+      const options: RazorpayOptions = {
+        key: keyId,
+        amount: rzpOrder.amount,
+        currency: rzpOrder.currency || "INR",
         name: "ABR Ecommerce",
-        description: `Order #${orderId}`,
-        handler: function (response: any) {
+        description: "AuraMart Order Payment",
+        order_id: rzpOrder.id,
+        handler: function (response: RazorpayResponse) {
           resolve(response);
         },
         prefill: {
@@ -95,10 +133,6 @@ export const Checkout = () => {
           ondismiss: () => reject(new Error("Payment cancelled")),
         },
       };
-      if (!window.Razorpay) {
-        reject(new Error("Razorpay SDK not loaded. Please check your internet connection."));
-        return;
-      }
       const rzp = new window.Razorpay(options);
       rzp.open();
     });
@@ -109,13 +143,19 @@ export const Checkout = () => {
     setLoading(true);
     setError("");
 
+    const orderItems = items.map(i => ({
+      product_id: i.product_id || i.id,
+      quantity: i.quantity,
+      price: i.price
+    }));
+
     try {
       if (paymentMethod === "Razorpay") {
         try {
-          // 1. Open Razorpay first
-          const rzpRes = await handleRazorpayPayment(Date.now());
+          // 1. Create authoritative Razorpay order & open Checkout
+          const rzpRes = await handleRazorpayPayment(orderItems);
           
-          // 2. Payment success - Now create the order in DB
+          // 2. Payment succeeded — create verified order on backend
           const response = await api.post("/api/orders/create", {
             user_id: user.id,
             email: user.primaryEmailAddress?.emailAddress,
@@ -123,28 +163,25 @@ export const Checkout = () => {
             total_price: total,
             payment_method: "Razorpay",
             razorpay_payment_id: rzpRes.razorpay_payment_id,
-            status: "confirmed", // Since payment succeeded
+            razorpay_order_id: rzpRes.razorpay_order_id,
+            razorpay_signature: rzpRes.razorpay_signature,
             address,
-            items: items.map(i => ({
-              product_id: i.product_id || i.id,
-              quantity: i.quantity,
-              price: i.price
-            }))
+            items: orderItems
           });
           
           clearCart();
           navigate(`/order-success/${response.data.order_id}`);
-        } catch (payErr: any) {
+        } catch (payErr: unknown) {
           console.error("Payment Step Error:", payErr);
-          if (payErr.message === "Payment cancelled") {
+          const msg = payErr instanceof Error ? payErr.message : "Payment failed. Please try again.";
+          if (msg === "Payment cancelled") {
             setError("Payment was cancelled. Order was not placed.");
           } else {
-            setError(payErr.message || "Payment failed. Please try again.");
+            setError(msg);
           }
         }
       } else {
         // COD - Create order immediately
-        console.log("DEBUG: Placing COD order for user:", user.id);
         const response = await api.post("/api/orders/create", {
           user_id: user.id,
           email: user.primaryEmailAddress?.emailAddress,
@@ -152,22 +189,17 @@ export const Checkout = () => {
           name: user.fullName || user.firstName,
           total_price: total,
           payment_method: "COD",
-          status: "confirmed",
           address,
-          items: items.map(i => ({
-            product_id: i.product_id || i.id,
-            quantity: i.quantity,
-            price: i.price
-          }))
+          items: orderItems
         });
-        console.log("DEBUG: Order placed successfully:", response.data);
         
         clearCart();
         navigate(`/order-success/${response.data.order_id}`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Order failed:", err);
-      const data = err?.response?.data;
+      const errObj = err as { response?: { data?: { missing_ids?: number[]; detail?: string } } };
+      const data = errObj?.response?.data;
       if (data?.missing_ids) {
         setMissingIds(data.missing_ids);
         setError(`Some items (IDs: ${data.missing_ids.join(", ")}) are no longer available in our store.`);
