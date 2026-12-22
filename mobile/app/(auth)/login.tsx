@@ -19,6 +19,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { colors, fonts, fontSize, spacing, radius } from '../../theme';
 import { getClerkErrorMessage } from '../../services/clerkError';
+import { LegalConsentCheckbox } from '../../components/LegalConsentCheckbox';
 
 function useWarmUpBrowser() {
   useEffect(() => {
@@ -47,8 +48,13 @@ export default function LoginScreen() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [focusedInput, setFocusedInput] = useState<string | null>(null);
+  const [agreedTerms, setAgreedTerms] = useState(false);
 
   const handleSignIn = useCallback(async () => {
+    if (!agreedTerms) {
+      setErrorMsg('Please accept the DPDP consent, Privacy Policy, and Terms before signing in.');
+      return;
+    }
     if (!email.trim() || !password.trim()) {
       setErrorMsg('Please enter your email and password.');
       return;
@@ -80,9 +86,13 @@ export default function LoginScreen() {
     } finally {
       setLoading(false);
     }
-  }, [email, password, router, signIn]);
+  }, [agreedTerms, email, password, router, signIn]);
 
   const handleGoogleSignIn = useCallback(async () => {
+    if (!agreedTerms) {
+      setErrorMsg('Please accept the DPDP consent, Privacy Policy, and Terms before signing in.');
+      return;
+    }
     setErrorMsg('');
     setGoogleLoading(true);
     try {
@@ -202,9 +212,18 @@ export default function LoginScreen() {
             <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
           </TouchableOpacity>
 
+          <LegalConsentCheckbox
+            checked={agreedTerms}
+            onToggle={() => {
+              setAgreedTerms((v) => !v);
+              if (errorMsg) setErrorMsg('');
+            }}
+            error={Boolean(errorMsg && !agreedTerms)}
+          />
+
           {/* Sign In Button */}
           <TouchableOpacity
-            style={[styles.primaryButton, loading && styles.buttonDisabled]}
+            style={[styles.primaryButton, (loading || !agreedTerms) && styles.buttonDisabled]}
             onPress={handleSignIn}
             disabled={loading}
             activeOpacity={0.85}

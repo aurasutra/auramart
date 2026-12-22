@@ -16,6 +16,8 @@ const Orders = lazy(() => import("./pages/Orders").then((m) => ({ default: m.Ord
 const Admin = lazy(() => import("./pages/Admin").then((m) => ({ default: m.Admin })));
 const OrderSuccess = lazy(() => import("./pages/OrderSuccess").then((m) => ({ default: m.OrderSuccess })));
 const Wishlist = lazy(() => import("./pages/Wishlist").then((m) => ({ default: m.Wishlist })));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const DeleteAccount = lazy(() => import("./pages/DeleteAccount"));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isSignedIn, isLoaded } = useUser();
@@ -134,6 +136,8 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+        <Route path="/delete-account" element={<DeleteAccount />} />
       </Routes>
       </Suspense>
     </div>

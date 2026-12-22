@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Linking,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Stack, useRouter } from 'expo-router';
@@ -20,6 +21,7 @@ import CheckoutJourneyStepper from '../../components/CheckoutJourneyStepper';
 export default function CheckoutReviewScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [agreedLegal, setAgreedLegal] = useState(false);
   const { user } = useUser();
   const { items: cartItems, subtotal } = useCartStore();
   const { address, profile, fetchAddress } = useUserStore();
@@ -139,9 +141,34 @@ export default function CheckoutReviewScreen() {
           </View>
         </View>
 
+        {/* Marketplace Intermediary Banner */}
+        <View style={styles.intermediaryBanner}>
+          <Text style={styles.intermediaryText}>
+            <Text style={{ fontFamily: fonts.bodyBold }}>Marketplace Intermediary Notice (Sec. 79 IT Act, 2000): </Text>
+            AuraMart operates as a digital marketplace connecting independent Vendors/Sellers and Buyers. Product quality, fulfillment, warranties, and compliance are strictly between the Vendor and Buyer.
+          </Text>
+        </View>
+
+        {/* Mandatory DPDP & Marketplace Consent */}
         <TouchableOpacity
-          style={styles.nextButton}
+          style={styles.consentRow}
+          onPress={() => setAgreedLegal((v) => !v)}
+          activeOpacity={0.8}
+        >
+          <View style={[styles.consentBox, agreedLegal && styles.consentBoxChecked]}>
+            {agreedLegal && <MaterialCommunityIcons name="check" size={14} color={colors.surface} />}
+          </View>
+          <Text style={styles.consentText}>
+            I consent under the DPDP Act, 2023 to process my order &amp; delivery details, accept essential storage/cookies, and agree to the{' '}
+            <Text style={styles.consentLink} onPress={() => void Linking.openURL('https://www.aurasutra.org/terms-and-conditions').catch(() => {})}>Terms</Text> &amp;{' '}
+            <Text style={styles.consentLink} onPress={() => void Linking.openURL('https://www.aurasutra.org/privacy-policy').catch(() => {})}>Privacy Policy</Text>.
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.nextButton, !agreedLegal && { opacity: 0.5 }]}
           onPress={() => router.push('/checkout/payment')}
+          disabled={!agreedLegal}
           activeOpacity={0.88}
         >
           <View style={styles.btnRow}>
@@ -239,4 +266,51 @@ const styles = StyleSheet.create({
   },
   btnRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   nextButtonText: { fontFamily: fonts.heading, fontSize: fontSize.md, color: colors.surface },
+  intermediaryBanner: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  intermediaryText: {
+    fontFamily: fonts.body,
+    fontSize: fontSize.xs,
+    color: '#92400E',
+    lineHeight: 18,
+  },
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  consentBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  consentBoxChecked: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  consentText: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: fontSize.xs,
+    color: colors.textSecondary,
+    lineHeight: 18,
+  },
+  consentLink: {
+    color: colors.primary,
+    fontFamily: fonts.bodyBold,
+    textDecorationLine: 'underline',
+  },
 });

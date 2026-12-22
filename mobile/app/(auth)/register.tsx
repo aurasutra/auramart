@@ -19,6 +19,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { colors, fonts, fontSize, spacing, radius } from '../../theme';
 import { getClerkErrorMessage } from '../../services/clerkError';
+import { LegalConsentCheckbox } from '../../components/LegalConsentCheckbox';
 
 function useWarmUpBrowser() {
   useEffect(() => {
@@ -50,8 +51,13 @@ export default function RegisterScreen() {
   const [code, setCode] = useState('');
   const [focusedInput, setFocusedInput] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [agreedTerms, setAgreedTerms] = useState(false);
 
   const handleSignUp = useCallback(async () => {
+    if (!agreedTerms) {
+      setErrorMsg('Please accept the DPDP consent, Privacy Policy, and Terms to create an account.');
+      return;
+    }
     if (!name.trim() || !email.trim() || !password.trim()) {
       setErrorMsg('Please fill in all fields.');
       return;
@@ -84,7 +90,7 @@ export default function RegisterScreen() {
     } finally {
       setLoading(false);
     }
-  }, [name, email, password, signUp]);
+  }, [agreedTerms, name, email, password, signUp]);
 
   const handleVerify = useCallback(async () => {
     if (!code.trim()) {
@@ -312,9 +318,18 @@ export default function RegisterScreen() {
             </View>
           </View>
 
+          <LegalConsentCheckbox
+            checked={agreedTerms}
+            onToggle={() => {
+              setAgreedTerms((v) => !v);
+              if (errorMsg) setErrorMsg('');
+            }}
+            error={Boolean(errorMsg && !agreedTerms)}
+          />
+
           {/* Sign Up Button */}
           <TouchableOpacity
-            style={[styles.primaryButton, loading && styles.buttonDisabled]}
+            style={[styles.primaryButton, (loading || !agreedTerms) && styles.buttonDisabled]}
             onPress={handleSignUp}
             disabled={loading}
             activeOpacity={0.85}

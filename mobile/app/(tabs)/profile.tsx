@@ -15,6 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useUserStore } from '../../store/userStore';
 import { useCartStore } from '../../store/cartStore';
 import { useWishlistStore } from '../../store/wishlistStore';
+import api from '../../services/api';
 import { colors, fonts, fontSize, spacing, radius, shadows } from '../../theme';
 
 function ProfileMenuItem({
@@ -69,6 +70,34 @@ export default function ProfileScreen() {
         },
       },
     ]);
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete Account',
+      'This will permanently delete your AuraMart login, cart, wishlist, and saved addresses. Order history is retained in de-identified form where required by law. Continue?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Account',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.delete('/api/users/account');
+              clearUser();
+              clearCart();
+              clearWishlist();
+              await signOut();
+            } catch {
+              Alert.alert(
+                'Deletion Failed',
+                'Could not delete your account right now. Please try again or email support@aurasutra.org.'
+              );
+            }
+          },
+        },
+      ]
+    );
   };
 
   const displayName = profile?.name || user?.fullName || user?.firstName || 'User';
@@ -154,14 +183,38 @@ export default function ProfileScreen() {
           subtitle="Get assistance"
           onPress={() => Alert.alert('Support', 'Contact us at support@aurasutra.org')}
         />
+        <View style={styles.menuDivider} />
+
+        <ProfileMenuItem
+          icon="shield-lock-outline"
+          label="Privacy Policy"
+          subtitle="How we handle your data"
+          onPress={() => Linking.openURL('https://www.aurasutra.org/privacy-policy')}
+        />
+        <View style={styles.menuDivider} />
+
+        <ProfileMenuItem
+          icon="account-remove-outline"
+          label="Account Deletion Info"
+          subtitle="Web deletion request & retention details"
+          onPress={() => Linking.openURL('https://www.aurasutra.org/delete-account')}
+        />
       </View>
 
-      {/* Sign Out Card */}
+      {/* Sign Out & Delete Account Card */}
       <View style={[styles.menuCard, { marginTop: spacing.lg }]}>
         <ProfileMenuItem
           icon="logout"
           label="Sign Out"
           onPress={handleSignOut}
+          color={colors.error}
+        />
+        <View style={styles.menuDivider} />
+        <ProfileMenuItem
+          icon="delete-forever-outline"
+          label="Delete Account"
+          subtitle="Permanently delete your account"
+          onPress={handleDeleteAccount}
           color={colors.error}
         />
       </View>

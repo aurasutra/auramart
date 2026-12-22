@@ -1,6 +1,8 @@
+import os
 import time
 from typing import Any, Dict
 
+import requests
 from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile
 
 from app.auth import assert_owner, get_user_id
@@ -247,3 +249,58 @@ def upload_avatar_file(
     except Exception as exc:
         print(f"Avatar upload to bucket failed: {exc}")
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.delete("/account")
+def delete_account(auth_user_id: str = Depends(get_user_id)):
+    """Delete or anonymize the authenticated user's AuraMart account and delete Clerk login."""
+    client = get_supabase_admin()
+    try:
+        # Remove cart, wishlist, and saved addresses immediately
+        for tbl in ("cart", "wishlist", "addresses"):
+            try:
+                client.table(tbl).delete().eq("user_id", auth_user_id).execute()
+            except Exception:
+                pass
+
+        orders_res = (
+            client.table("orders")
+            .select("id")
+            .eq("user_id", auth_user_id)
+            .limit(1)
+            .execute()
+        )
+        has_orders = bool(orders_res and getattr(orders_res, "data", None))
+
+        if has_orders:
+            client.table("users").update(
+                {
+                    "name": "Deleted User",
+                    "email": f"deleted_{auth_user_id}@deleted.auramart.local",
+                    "phone": None,
+                    "avatar_url": None,
+                }
+            ).eq("id", auth_user_id).execute()
+        else:
+            client.table("users").delete().eq("id", auth_user_id).execute()
+
+        clerk_deleted = False
+        clerk_secret = (os.getenv("CLERK_SECRET_KEY") or "").strip()
+        if clerk_secret:
+            resp = requests.delete(
+                f"https://api.clerk.com/v1/users/{auth_user_id}",
+                headers={"Authorization": f"Bearer {clerk_secret}"},
+                timeout=10,
+            )
+            clerk_deleted = resp.status_code in (200, 204, 404)
+
+        return {
+            "success": True,
+            "deleted": True,
+            "clerk_deleted": clerk_deleted,
+            "retained_order_records": has_orders,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to delete account: {exc}")

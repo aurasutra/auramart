@@ -59,7 +59,7 @@ async function buildAudioForm(uri: string): Promise<FormData> {
 
 import { PHARMACY_PRODUCTS } from './products.service';
 
-export function createLocalClinicalResult(spokenQuery?: string): VoiceSearchResult {
+export function createLocalSearchFallback(spokenQuery?: string): VoiceSearchResult {
   const query = (spokenQuery || '').trim().toLowerCase();
 
   // Determine intent category from keywords
@@ -138,7 +138,7 @@ export function createLocalClinicalResult(spokenQuery?: string): VoiceSearchResu
       query: issue1Query,
       category: issue1Category,
       icon: issue1Icon,
-      tip: 'Take recommended dosage with water after meals.',
+      tip: 'Browse matching catalog items below. Consult a healthcare professional before using any medicine.',
     },
     {
       id: 'issue-2',
@@ -146,7 +146,7 @@ export function createLocalClinicalResult(spokenQuery?: string): VoiceSearchResu
       query: issue2Query,
       category: issue2Category,
       icon: issue2Icon,
-      tip: 'Apply gently or take as needed for secondary symptom relief.',
+      tip: 'Check product labels and ingredients carefully before ordering.',
     },
     {
       id: 'issue-3',
@@ -154,7 +154,7 @@ export function createLocalClinicalResult(spokenQuery?: string): VoiceSearchResu
       query: issue3Query,
       category: issue3Category,
       icon: issue3Icon,
-      tip: 'Check vital parameters regularly during recovery.',
+      tip: 'Explore home monitoring devices and wellness essentials.',
     },
     {
       id: 'issue-4',
@@ -162,7 +162,7 @@ export function createLocalClinicalResult(spokenQuery?: string): VoiceSearchResu
       query: issue4Query,
       category: issue4Category,
       icon: issue4Icon,
-      tip: 'Keep surroundings sanitized and stay well hydrated.',
+      tip: 'Browse first-aid and daily hygiene supplies.',
     },
   ];
 
@@ -181,10 +181,10 @@ export function createLocalClinicalResult(spokenQuery?: string): VoiceSearchResu
   });
 
   return {
-    transcript: spokenQuery || 'Fever, body ache and headache relief',
+    transcript: spokenQuery || 'Catalog search',
     language: 'en',
     query: coreTitle,
-    reply: `Aura AI analyzed your symptoms and synthesized ${issues.length} targeted health recovery areas.`,
+    reply: `Showing ${issues.length} matching catalog categories for your search. This is not medical advice — consult a doctor for diagnosis or dosage.`,
     issues,
     products: products.slice(0, 10),
   };
@@ -203,10 +203,10 @@ export const voiceService = {
       if (data && data.transcript && data.products && data.products.length > 0) {
         return data;
       }
-      return createLocalClinicalResult(data?.transcript || 'Healthcare inquiry');
+      return createLocalSearchFallback(data?.transcript || 'Healthcare catalog search');
     } catch {
-      // Graceful fallback to clinical intent synthesis
-      return createLocalClinicalResult('Headache, fever and common discomfort relief');
+      // Graceful offline fallback to catalog category matching (non-diagnostic)
+      return createLocalSearchFallback('Wellness, first aid and daily care');
     }
   },
 
@@ -218,9 +218,9 @@ export const voiceService = {
       if (data && data.products && data.products.length > 0) {
         return data;
       }
-      return createLocalClinicalResult(query);
+      return createLocalSearchFallback(query);
     } catch {
-      return createLocalClinicalResult(query);
+      return createLocalSearchFallback(query);
     }
   },
 };

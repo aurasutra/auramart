@@ -7,11 +7,6 @@
     "icon": "./assets/app-icon.png",
     "scheme": "auramart",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
-    },
 
     "android": {
       "adaptiveIcon": {
