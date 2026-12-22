@@ -4,16 +4,45 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "daily"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 1
+    pull-request-branch-name:
+      separator: "-"
+    commit-message:
+      prefix: "chore(auramart-web-deps)"
+    groups:
+      auramart-frontend-deps:
+        patterns:
+          - "*"
 
   - package-ecosystem: "npm"
     directory: "/mobile"
     schedule:
       interval: "daily"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 1
+    pull-request-branch-name:
+      separator: "-"
+    commit-message:
+      prefix: "chore(auramart-mobile-deps)"
+    groups:
+      auramart-mobile-deps:
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "expo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-native"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
     directory: "/backend"
     schedule:
       interval: "daily"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 1
+    pull-request-branch-name:
+      separator: "-"
+    commit-message:
+      prefix: "chore(auramart-api-deps)"
+    groups:
+      auramart-backend-deps:
+        patterns:
+          - "*"
